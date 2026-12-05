@@ -1,0 +1,200 @@
+@import "tailwindcss";
+
+/* ==========================================================================
+   Site renk paleti
+   --------------------------------------------------------------------------
+   Tüm bileşenler renkleri buradaki isimlerle kullanıyor (bg-zemin,
+   text-vurgu, border-cizgi/60 ...). Paleti değiştirmek için yalnızca bu
+   bloktaki değerleri değiştirmek yeterli.
+   ========================================================================== */
+@theme {
+  --color-zemin: #101113; /* sayfa arka planı: antrasit */
+  --color-yuzey: #1a1b1f; /* kart, panel, açılır menü */
+  --color-cizgi: #2c2e34; /* kenarlıklar, ayraçlar */
+  --color-metin: #f4f2ee; /* ana metin */
+  --color-vurgu: #c9a25b; /* marka vurgusu: şampanya altını */
+  --color-vurgu-acik: #dcb976; /* vurgu üzerinde hover */
+  --color-vurgu-koyu: #a8843f; /* vurgu üzerinde basılı durum */
+  --color-etiket: #a3a9b5; /* küçük üst başlıklar / kategori etiketleri: gümüş */
+  --color-basari: #3fb68b; /* onay, başarı bildirimleri */
+  --color-gorsel: #efece6; /* ürün fotoğraflarının arkasındaki açık krem zemin */
+
+  --animate-sepet-zipla: sepet-zipla 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+  --animate-eklendi: eklendi 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* Layout'ta next/font ile yüklenen yazı tipleri; `inline` sayesinde değişkenler body'de çözülüyor.
+   font-sans: metin ve arayüz (Hanken Grotesk). font-display: büyük başlıklar (Instrument Serif). */
+@theme inline {
+  --font-sans: var(--font-govde), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-baslik), "Times New Roman", Georgia, serif;
+}
+
+body {
+  background: var(--color-zemin);
+  color: var(--color-metin);
+}
+
+::selection {
+  background: color-mix(in srgb, var(--color-vurgu) 35%, transparent);
+  color: var(--color-metin);
+}
+
+@keyframes sepet-zipla {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.45); }
+  100% { transform: scale(1); }
+}
+
+@keyframes eklendi {
+  0% { transform: scale(0.6); }
+  60% { transform: scale(1.15); }
+  100% { transform: scale(1); }
+}
+
+/* ==========================================================================
+   Tıklama / dokunma geri bildirimi
+   --------------------------------------------------------------------------
+   Şikayet: "butona basıyorum, basıldığı belli olmuyor."
+   Nedeni: Tailwind v4 <button>'lardan varsayılan `cursor: pointer`'ı kaldırdı
+   ve projede hiçbir yerde `:active` durumu tanımlı değil. Aşağıdaki kurallar
+   site genelinde her butona anında görünen bir "basıldı" efekti, klavye
+   kullanıcılarına da net bir odak halkası kazandırıyor.
+   Kurallar @layer dışında: böylece Tailwind'in `transition-colors` gibi
+   utility'lerini geçersiz kılıp tüm butonlarda tutarlı davranıyorlar.
+   ========================================================================== */
+
+button:not(:disabled),
+[role="button"]:not([aria-disabled="true"]),
+label[for],
+summary,
+a[href] {
+  cursor: pointer;
+}
+
+button,
+input[type="submit"],
+input[type="button"],
+input[type="reset"],
+a[href] {
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    opacity 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.1s ease,
+    filter 0.1s ease;
+}
+
+button:not(:disabled):active,
+input[type="submit"]:not(:disabled):active,
+input[type="button"]:not(:disabled):active,
+input[type="reset"]:not(:disabled):active,
+[role="button"]:not([aria-disabled="true"]):active,
+summary:active,
+a[href]:active {
+  transform: scale(0.97);
+  filter: brightness(0.93);
+}
+
+button:disabled,
+input:disabled,
+select:disabled,
+textarea:disabled {
+  cursor: not-allowed;
+}
+
+/* --------------------------------------------------------------------------
+   Hover: "üstüne geldiğimiz belli olmuyor" şikayeti.
+   Vurgu rengiyle dolu butonlar (Sepete ekle, Gönder ...) hover'da açılıyor,
+   hafifçe yükselip altın bir gölge alıyor; basılınca koyulaşıp içe çöküyor.
+   Çerçeveli butonlar hover'da vurgu rengine dönüyor. Sadece gerçek fare
+   olan cihazlarda: dokunmatikte hover "yapışıp" kalmasın.
+   -------------------------------------------------------------------------- */
+@media (hover: hover) {
+  :is(button, a[href], [role="button"]).bg-vurgu:not(:disabled):hover {
+    background-color: var(--color-vurgu-acik);
+    box-shadow: 0 10px 26px -10px color-mix(in srgb, var(--color-vurgu) 75%, transparent);
+    transform: translateY(-1px);
+  }
+
+  :is(button, a[href]).border-cizgi:not(:disabled):hover {
+    border-color: var(--color-vurgu);
+    background-color: color-mix(in srgb, var(--color-vurgu) 10%, transparent);
+    color: var(--color-metin);
+  }
+}
+
+:is(button, a[href], [role="button"]).bg-vurgu:not(:disabled):active {
+  background-color: var(--color-vurgu-koyu);
+  box-shadow: none;
+  transform: scale(0.96);
+}
+
+/* Klavyeyle gezinenler için görünür odak halkası (fare tıklamasında çıkmaz) */
+button:focus-visible,
+[role="button"]:focus-visible,
+a:focus-visible,
+summary:focus-visible,
+input[type="checkbox"]:focus-visible,
+input[type="radio"]:focus-visible {
+  outline: 2px solid var(--color-vurgu);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Mobilde tarayıcının gri parıltısı yerine yukarıdaki kendi efektimiz geçerli */
+button,
+[role="button"],
+a,
+summary,
+label {
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button,
+  input[type="submit"],
+  input[type="button"],
+  input[type="reset"],
+  a[href] {
+    transition: none;
+  }
+
+  button:active,
+  input:active,
+  [role="button"]:active,
+  summary:active,
+  a[href]:active,
+  .bg-vurgu:hover {
+    transform: none;
+  }
+}
+
+/* Bölüm ve görsel yer tutucularına hafif derinlik. Altın radyal parıltı
+   "şablon" hissi verdiği için nötr, çok hafif bir dikey ton kullanılıyor. */
+.zemin-parilti {
+  background-color: var(--color-zemin);
+  background-image: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--color-metin) 4%, transparent),
+    transparent 65%
+  );
+}
+
+/* Büyük serif başlıklarda Türkçe/Almanca harflerin aksanları sıkışmasın,
+   rakamlar aynı hizada dursun */
+.font-display {
+  font-feature-settings: "lnum" 1;
+}
+
+/* iOS Safari 16px'ten küçük yazılı alanlara dokununca sayfayı yakınlaştırıyor;
+   mobilde form alanlarını 16px'e sabitleyerek bunu engelliyoruz. */
+@media (max-width: 639px) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}

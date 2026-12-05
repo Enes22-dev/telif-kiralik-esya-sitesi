@@ -1,0 +1,277 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Kategori {
+  id        String   @id @default(cuid())
+  ad        String
+  adEng     String?
+  adGer     String?
+  slug      String   @unique
+  ikon      String
+  sira      Int      @default(0)
+  // Ana sayfadaki kategori kartının kapak görseli; boşsa yedek görünüm çıkar
+  kapakUrl         String?
+  anasayfadaGoster Boolean @default(true)
+  urunler   Urun[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("kategoriler")
+}
+
+model Urun {
+  id              String   @id @default(cuid())
+  ad              String
+  adEng           String?
+  adGer           String?
+  slug            String   @unique
+  aciklama        String   @db.Text
+  aciklamaEng     String?  @db.Text
+  aciklamaGer     String?  @db.Text
+  gunlukFiyat     Decimal  @db.Decimal(10, 2)
+  kiralanmaSayisi Int      @default(0)
+  aktif           Boolean  @default(true)
+  // Mağazada "Önerilen" sıralamasında listenin başında gösterilir
+  oneCikan        Boolean  @default(false)
+
+  metaBaslik      String?
+  metaAciklama    String?
+
+  kategoriId      String
+  kategori        Kategori @relation(fields: [kategoriId], references: [id])
+
+  resimler        UrunResim[]
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@map("urunler")
+}
+
+model UrunResim {
+  id       String @id @default(cuid())
+  url      String
+  altMetin String
+  sira     Int    @default(0)
+  urunId   String
+  urun     Urun   @relation(fields: [urunId], references: [id], onDelete: Cascade)
+
+  @@map("urun_resimleri")
+}
+
+// ---------------------------------------------------------------------------
+// Siparişler
+//
+// Sipariş, onay/red akışı için veritabanında tutuluyor. Fiyatlar her zaman
+// EUR cinsinden saklanıyor (ürünlerin ana para birimi); TL gösterimi sipariş
+// anındaki kurla birlikte ayrıca kaydediliyor ki sonradan kur değişse bile
+// müşteriye gösterilen tutar değişmesin.
+// ---------------------------------------------------------------------------
+
+enum SiparisDurumu {
+  BEKLIYOR
+  ONAYLANDI
+  REDDEDILDI
+}
+
+model Siparis {
+  id      String @id @default(cuid())
+  adSoyad String
+  telefon String
+  email   String
+  adres   String  @db.Text
+  not     String? @db.Text
+
+  // Kurulum günü -> geri teslim günü
+  kurulumTarihi DateTime @db.Date
+  teslimTarihi  DateTime @db.Date
+  gunSayisi     Int
+
+  gunlukToplamEur Decimal  @db.Decimal(10, 2)
+  genelToplamEur  Decimal  @db.Decimal(10, 2)
+  // Müşterinin sipariş verdiği dil/para birimi ve o anki kur
+  paraBirimi      String   @default("EUR")
+  kurEurTry       Decimal? @db.Decimal(12, 4)
+  genelToplamTry  Decimal? @db.Decimal(14, 2)
+  dil             String   @default("tr")
+
+  durum        SiparisDurumu @default(BEKLIYOR)
+  kararTarihi  DateTime?
+
+  // Ham IP saklanmıyor; kötüye kullanım tespiti için sadece HMAC özeti tutuluyor
+  ipOzeti String?
+
+  // Tarayıcının her gönderim için ürettiği anahtar. Müşteri aynı formu tekrar
+  // gönderirse (ör. bağlantı koptu) ikinci sipariş açılmıyor, mevcut kayıt dönüyor.
+  istekAnahtari String? @unique
+
+  // E-postalar siparişten ayrı gönderiliyor ve başarısız olursa tekrar deneniyor
+  // (lib/siparis-mail.ts). Tarih boşsa o mail henüz gitmedi.
+  sahipMailiTarihi   DateTime?
+  musteriMailiTarihi DateTime?
+  mailDenemeSayisi   Int       @default(0)
+  sonMailDenemesi    DateTime?
+  sonMailHatasi      String?
+  // Aynı siparişin maillerini iki deneme aynı anda göndermesin diye kısa süreli kilit
+  mailKilidi         DateTime?
+
+  urunler   SiparisUrun[]
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  @@index([durum, createdAt])
+  @@map("siparisler")
+}
+
+model SiparisUrun {
+  id            String  @id @default(cuid())
+  ad            String
+  adet          Int
+  birimFiyatEur Decimal @db.Decimal(10, 2)
+  siparisId     String
+  siparis       Siparis @relation(fields: [siparisId], references: [id], onDelete: Cascade)
+
+  @@map("siparis_urunleri")
+}
+
+// ---------------------------------------------------------------------------
+// Referanslar (daha önce yapılan işler). Tek kayıt birden fazla hizmet türüyle
+// ilişkilendirilebilir; LED Ekran sayfası "led-ekran" türündekileri gösterir.
+// ---------------------------------------------------------------------------
+
+model Referans {
+  id        String  @id @default(cuid())
+  baslik    String
+  baslikEng String?
+  baslikGer String?
+  metin     String  @db.Text
+  metinEng  String? @db.Text
+  metinGer  String? @db.Text
+  tarih     DateTime @db.Date
+  sira      Int      @default(0)
+  aktif     Boolean  @default(true)
+  // LED Ekran sayfasının üstündeki geçişli alanda gösterilir (en fazla 4 kayıt)
+  sabit     Boolean  @default(false)
+  // lib/hizmet-turleri.ts içindeki anahtarlar ("led-ekran", "mobilya-ekipman")
+  hizmetTurleri String[] @default([])
+  // Ana sayfadaki "Referanslarımız" alanında gösterilir (en fazla 4 kayıt)
+  anasayfada    Boolean  @default(false)
+  // Yalnızca LED Ekran sayfasında gösterilir; /referanslar listesinde çıkmaz
+  sadeceLed     Boolean  @default(false)
+
+  resimler  ReferansResim[]
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+
+  @@index([aktif, sira])
+  @@map("referanslar")
+}
+
+model ReferansResim {
+  id         String   @id @default(cuid())
+  url        String
+  altMetin   String
+  sira       Int      @default(0)
+  referansId String
+  referans   Referans @relation(fields: [referansId], references: [id], onDelete: Cascade)
+
+  @@map("referans_resimleri")
+}
+
+// ---------------------------------------------------------------------------
+// Ana sayfa ayarları (tek satır, id = "anasayfa")
+//
+// Boş bırakılan metinler çeviri dosyasındaki varsayılanlara, boş görseller
+// referans fotoğraflarına düşer.
+// ---------------------------------------------------------------------------
+
+model AnasayfaAyar {
+  id              String  @id
+  heroGorselUrl   String?
+  heroBaslik      String?
+  heroBaslikEng   String?
+  heroBaslikGer   String?
+  heroAciklama    String?
+  heroAciklamaEng String?
+  heroAciklamaGer String?
+  ledGorselUrl    String?
+  ledBaslik       String?
+  ledBaslikEng    String?
+  ledBaslikGer    String?
+  ledMetin        String?
+  ledMetinEng     String?
+  ledMetinGer     String?
+  ledGoster       Boolean @default(true)
+  referansGoster  Boolean @default(true)
+  // Ana sayfadaki "Kiralama Çözümleri" kartları: 3 kartlık liste (lib/anasayfa-ayar.ts → CozumKarti)
+  cozumKartlari   Json?
+  updatedAt       DateTime @updatedAt
+
+  @@map("anasayfa_ayarlari")
+}
+
+// ---------------------------------------------------------------------------
+// Admin girişi için başarısız deneme kayıtları
+//
+// Bellekteki sayaçlar sunucusuz ortamda her örnekte ayrı tutulduğu için
+// kaba kuvvet saldırısını durdurmaya yetmiyor; denemeler burada sayılıyor.
+// `anahtar` ham IP değil: "sifre:<ip özeti>", "kod:<kod token imzası>" gibi.
+// ---------------------------------------------------------------------------
+
+model GirisDenemesi {
+  id        String   @id @default(cuid())
+  anahtar   String
+  createdAt DateTime @default(now())
+
+  @@index([anahtar, createdAt])
+  @@map("giris_denemeleri")
+}
+
+// ---------------------------------------------------------------------------
+// Panelden düzenlenen yasal metinler (anahtar + dil başına tek kayıt)
+//
+// Kaydı olmayan sayfa/dil için lib/yasal-metinler.ts içindeki varsayılan metin
+// gösteriliyor. `icerik` lib/yasal-metinler.ts → YasalMetin biçiminde.
+// ---------------------------------------------------------------------------
+
+model YasalMetinKaydi {
+  anahtar   String
+  dil       String
+  icerik    Json
+  updatedAt DateTime @updatedAt
+
+  @@id([anahtar, dil])
+  @@map("yasal_metinler")
+}
+
+// ---------------------------------------------------------------------------
+// Admin oturumları (sunucu tarafı, iptal edilebilir)
+//
+// Çerezdeki imzalı token tek başına yetmiyor: oturumun burada kaydı olmalı.
+// Çıkış yapınca kayıt siliniyor; çalınmış bir çerez kopyası da o anda geçersiz
+// oluyor. `id` çerezdeki rastgele anahtarın SHA-256 özeti, anahtarın kendisi
+// veritabanında tutulmuyor.
+// ---------------------------------------------------------------------------
+
+model AdminOturum {
+  id            String   @id
+  sonGecerlilik DateTime
+  createdAt     DateTime @default(now())
+
+  @@index([sonGecerlilik])
+  @@map("admin_oturumlari")
+}
+
+// İki adımlı girişte kullanılmış doğrulama kodları. Birincil anahtar sayesinde
+// aynı kod ikinci kez eklenemiyor; tek kullanımlık kontrol bu yüzden atomik.
+model KullanilmisKod {
+  id        String   @id
+  createdAt DateTime @default(now())
+
+  @@map("kullanilmis_kodlar")
+}
